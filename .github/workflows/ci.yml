@@ -1,0 +1,156 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  # ──────────────────────────────────────────────
+  # 1. Lint & syntax check
+  # ──────────────────────────────────────────────
+  lint:
+    name: Lint & Syntax Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Check Python syntax
+        run: python -m py_compile main.py
+
+      - name: Validate HTML template exists
+        run: test -f templates/index.html
+
+      - name: Validate static assets exist
+        run: |
+          test -f static/js/app.js
+          test -f static/css/style.css
+
+  # ──────────────────────────────────────────────
+  # 2. Smoke-test the running application
+  # ──────────────────────────────────────────────
+  test:
+    name: Application Smoke Tests
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Start server in background
+        run: |
+          uvicorn main:app --host 0.0.0.0 --port 8000 &
+          sleep 3
+
+      - name: Test — Homepage loads (GET /)
+        run: curl -sf http://localhost:8000/ | grep -q "YAML"
+
+      - name: Test — Format YAML endpoint
+        run: |
+          RESP=$(curl -sf -X POST http://localhost:8000/api/format \
+            -H "Content-Type: application/json" \
+            -d '{"code":"name: test\nversion: \"1.0\"","mode":"yaml"}')
+          echo "$RESP" | python -c "import sys,json; d=json.load(sys.stdin); assert d['ok'], 'Format failed'"
+
+      - name: Test — Format Terraform endpoint (fallback)
+        run: |
+          RESP=$(curl -sf -X POST http://localhost:8000/api/format \
+            -H "Content-Type: application/json" \
+            -d '{"code":"resource \"aws_instance\" \"web\" {\n  ami = \"ami-123\"\n}","mode":"terraform"}')
+          echo "$RESP" | python -c "import sys,json; d=json.load(sys.stdin); assert d['ok'], 'TF format failed'"
+
+      - name: Test — Correction log is returned
+        run: |
+          RESP=$(curl -sf -X POST http://localhost:8000/api/format \
+            -H "Content-Type: application/json" \
+            -d '{"code":"  name: test\n      version: \"1.0\"","mode":"yaml"}')
+          echo "$RESP" | python -c "
+          import sys, json
+          d = json.load(sys.stdin)
+          assert d['ok'], 'Format failed'
+          assert 'corrections' in d, 'Missing corrections key'
+          assert len(d['corrections']) > 0, 'Expected corrections for messy input'
+          print(f'Corrections detected: {len(d[\"corrections\"])}')"
+
+      - name: Test — Auto-detect mode
+        run: |
+          RESP=$(curl -sf -X POST http://localhost:8000/api/detect \
+            -H "Content-Type: application/json" \
+            -d '{"code":"apiVersion: v1\nkind: Service"}')
+          echo "$RESP" | python -c "import sys,json; d=json.load(sys.stdin); assert d['mode']=='yaml'"
+
+      - name: Test — YAML to JSON conversion
+        run: |
+          RESP=$(curl -sf -X POST http://localhost:8000/api/convert \
+            -H "Content-Type: application/json" \
+            -d '{"code":"name: test","direction":"yaml2json"}')
+          echo "$RESP" | python -c "import sys,json; d=json.load(sys.stdin); assert d['ok'], 'Convert failed'"
+
+      - name: Test — Foreign language detection
+        run: |
+          RESP=$(curl -sf -X POST http://localhost:8000/api/format \
+            -H "Content-Type: application/json" \
+            -d '{"code":"def hello():\n    print(\"hi\")\n\nimport os","mode":"auto"}')
+          echo "$RESP" | python -c "
+          import sys, json
+          d = json.load(sys.stdin)
+          assert d.get('foreignLanguage') == 'Python', f'Expected Python, got {d}'"
+
+      - name: Test — Templates endpoint
+        run: curl -sf http://localhost:8000/api/templates | python -c "import sys,json; d=json.load(sys.stdin); assert 'yaml' in d and 'terraform' in d"
+
+  # ──────────────────────────────────────────────
+  # 3. Build & push Docker image (on main only)
+  # ──────────────────────────────────────────────
+  docker:
+    name: Build & Push Docker Image
+    runs-on: ubuntu-latest
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    permissions:
+      packages: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=sha,prefix=
+            type=raw,value=latest
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}

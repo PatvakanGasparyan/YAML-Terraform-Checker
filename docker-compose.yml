@@ -1,0 +1,9 @@
+version: '3.8'
+
+services:
+  yaml-terraform-checker:
+    build: .
+    container_name: yaml-terraform-checker
+    ports:
+      - "8000:8000"
+    restart: unless-stopped

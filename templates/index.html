@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YAML & Terraform Toolkit</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config = { darkMode: 'class', theme: { extend: {} } };</script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/monaco-editor@0.45.0/min/vs/editor/editor.main.css" />
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+
+<body class="flex flex-col h-screen overflow-hidden">
+
+  <!-- ========== NAVBAR ========== -->
+  <header class="navbar glass">
+    <div class="flex items-center gap-3">
+      <svg class="w-5 h-5 text-[var(--accent)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/>
+      </svg>
+      <span class="text-sm font-bold tracking-tight">
+        <span class="text-[var(--accent)]">YAML</span>
+        <span class="text-[var(--text-dim)] mx-1">&amp;</span>
+        <span class="text-[var(--purple)]">Terraform</span>
+      </span>
+      <div class="mode-pill ml-3">
+        <button id="m-auto" class="active" onclick="setMode('auto')">AUTO</button>
+        <button id="m-yaml" onclick="setMode('yaml')">YAML</button>
+        <button id="m-terraform" onclick="setMode('terraform')">HCL</button>
+      </div>
+      <span id="neon" class="neon-dot idle ml-1"></span>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <!-- Explain Mode Toggle -->
+      <button id="btn-explain" class="btn-glass" onclick="toggleExplainMode()" data-tip-key="tipExplain">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg>
+        <span data-i18n="explain">Explain</span>
+      </button>
+
+      <!-- Guide -->
+      <button class="btn-glass" onclick="toggleGuide()" data-tip-key="tipGuide">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        <span data-i18n="guide">Guide</span>
+      </button>
+
+      <!-- Templates -->
+      <div class="relative">
+        <button id="btn-tpl" class="btn-glass" onclick="togglePanel('tpl')" data-tip-key="tipTemplates">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16m-7 6h7"/></svg>
+          <span data-i18n="templates">Templates</span>
+        </button>
+        <div id="panel-tpl" class="dropdown-menu glass hidden"></div>
+      </div>
+
+      <!-- History -->
+      <button id="btn-hist" class="btn-glass" onclick="togglePanel('hist')" data-tip-key="tipHistory">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        <span data-i18n="history">History</span>
+      </button>
+
+      <!-- GitHub -->
+      <div class="relative">
+        <button id="btn-gh" class="btn-glass" onclick="togglePanel('gh')" data-tip-key="tipGithub">
+          <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+          <span>GitHub</span>
+        </button>
+        <div id="panel-gh" class="gh-panel glass hidden">
+          <div class="gh-field">
+            <label data-i18n="ghToken">Personal Access Token</label>
+            <input type="password" id="gh-token" placeholder="ghp_xxxxxxxxxxxx" />
+          </div>
+          <div class="gh-field">
+            <label data-i18n="ghRepo">Repository (owner/repo)</label>
+            <input type="text" id="gh-repo" placeholder="username/my-infra" />
+          </div>
+          <div class="gh-field">
+            <label data-i18n="ghBranch">Branch</label>
+            <input type="text" id="gh-branch" value="main" />
+          </div>
+          <div class="gh-field">
+            <label data-i18n="ghPath">File Path</label>
+            <input type="text" id="gh-path" placeholder="configs/app.yaml" />
+          </div>
+          <div class="gh-field">
+            <label data-i18n="ghMessage">Commit Message</label>
+            <input type="text" id="gh-msg" data-i18n-val="ghMsgDefault" />
+          </div>
+          <button class="btn-glass btn-primary w-full justify-center mt-1" onclick="commitToGithub()">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 4v12m0 0l-4-4m4 4l4-4"/></svg>
+            <span data-i18n="ghCommitBtn">Commit to GitHub</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Language -->
+      <button id="btn-lang" class="btn-glass font-bold" onclick="toggleLang()" data-tip-key="tipLang">EN</button>
+    </div>
+  </header>
+
+  <!-- Secret Banner -->
+  <div id="secret-banner" class="secret-banner hidden">
+    <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+    <span id="secret-text"></span>
+    <button class="ml-auto text-[var(--yellow)] hover:text-white" onclick="this.parentElement.classList.add('hidden')">&times;</button>
+  </div>
+
+  <!-- ========== MAIN CONTENT ========== -->
+  <main class="flex-1 flex main-split overflow-hidden relative">
+
+    <!-- LEFT PANE -->
+    <section class="pane flex-1 flex flex-col min-w-0 border-r border-[var(--border)]">
+      <div class="toolbar">
+        <span class="toolbar-label" data-i18n="sourceCode">Source Code</span>
+        <div class="toolbar-group">
+          <label class="btn-glass btn-sm cursor-pointer" data-tip-key="tipUpload">
+            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5m0 0l5 5m-5-5v12"/></svg>
+            <span data-i18n="upload">Upload</span>
+            <input type="file" accept=".yaml,.yml,.tf,.json" class="hidden" onchange="handleFileUpload(event)" />
+          </label>
+          <button class="btn-glass btn-sm" onclick="clearEditors()" data-tip-key="tipClear">
+            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+            <span data-i18n="clear">Clear</span>
+          </button>
+        </div>
+      </div>
+      <div id="drop-zone" class="relative flex-1">
+        <div id="drop-overlay" class="drop-overlay hidden">
+          <span class="text-[var(--accent)] font-semibold text-lg" data-i18n="dropHere">Drop file here</span>
+        </div>
+        <div id="editor-input" class="h-full w-full"></div>
+      </div>
+    </section>
+
+    <!-- RIGHT PANE -->
+    <section id="result-pane" class="pane pane-border flex-1 flex flex-col min-w-0">
+      <div class="toolbar">
+        <span class="toolbar-label" data-i18n="result">Result</span>
+        <div class="toolbar-group">
+          <button id="btn-diff" class="btn-glass btn-sm" onclick="toggleDiffView()" data-tip-key="tipDiff">
+            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+            <span data-i18n="diff">Diff</span>
+          </button>
+          <button id="btn-y2j" class="btn-glass btn-sm yaml-only" onclick="convert('yaml2json')">YAML &rarr; JSON</button>
+          <button id="btn-j2y" class="btn-glass btn-sm yaml-only" onclick="convert('json2yaml')">JSON &rarr; YAML</button>
+          <button class="btn-glass btn-sm" onclick="copyResult()" data-tip-key="tipCopy">
+            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+            <span data-i18n="copy">Copy</span>
+          </button>
+          <button class="btn-glass btn-sm" onclick="downloadResult()" data-tip-key="tipDownload">
+            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 4v12m0 0l-4-4m4 4l4-4"/></svg>
+            <span data-i18n="download">Download</span>
+          </button>
+        </div>
+      </div>
+      <div class="toolbar" style="background:var(--bg-deep)">
+        <button id="btn-format" class="btn-glass btn-primary" onclick="formatCode()" data-tip-key="tipFormat">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          <span data-i18n="formatValidate">Format &amp; Validate</span>
+        </button>
+        <span id="status-text" class="text-[var(--text-dim)] text-xs italic"></span>
+      </div>
+      <div class="flex-1 relative">
+        <div id="editor-output" class="h-full w-full"></div>
+        <div id="editor-diff" class="h-full w-full hidden"></div>
+      </div>
+
+      <!-- Correction Log Panel -->
+      <div id="correction-log" class="correction-log hidden">
+        <div class="corr-header">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+          <span id="correction-title" class="corr-title">Correction Log</span>
+          <button class="corr-close" onclick="hideCorrectionLog()">&times;</button>
+        </div>
+        <div id="correction-body" class="corr-body"></div>
+      </div>
+    </section>
+
+    <!-- History sidebar (inside main, high z-index) -->
+    <aside id="panel-hist" class="history-panel glass hidden">
+      <div class="flex items-center justify-between px-3 py-2 border-b border-[var(--border)]">
+        <span class="text-[10px] font-bold uppercase tracking-wider text-[var(--text-dim)]" data-i18n="history">History</span>
+        <button class="text-[var(--text-dim)] hover:text-white text-lg leading-none" onclick="togglePanel('hist')">&times;</button>
+      </div>
+      <div id="history-list" class="flex-1 overflow-y-auto py-1"></div>
+    </aside>
+  </main>
+
+  <!-- ========== METRICS FOOTER ========== -->
+  <footer class="metrics-bar glass">
+    <div class="metric"><span data-i18n="metricMode">Mode:</span><span id="met-mode" class="metric-val">AUTO</span></div>
+    <div class="metric"><span data-i18n="metricLines">Lines:</span><span id="met-lines" class="metric-val">0</span></div>
+    <div class="metric"><span data-i18n="metricSize">Size:</span><span id="met-size" class="metric-val">0 B</span></div>
+    <div class="metric"><span data-i18n="metricErrors">Errors:</span><span id="met-errors" class="metric-val">0</span></div>
+    <div class="flex-1"></div>
+    <span class="text-[var(--text-dim)] text-[10px]">YAML & Terraform Toolkit v2.1</span>
+  </footer>
+
+  <!-- ========== GUIDE MODAL ========== -->
+  <div id="guide-overlay" class="guide-overlay hidden" onclick="if(event.target===this)toggleGuide()">
+    <div class="guide-modal glass">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-bold text-[var(--accent)]" data-i18n="guideTitle">How to Use This Tool</h2>
+        <button class="text-[var(--text-dim)] hover:text-white text-xl leading-none" onclick="toggleGuide()">&times;</button>
+      </div>
+      <div class="guide-content">
+        <div class="guide-step">
+          <div class="guide-num">1</div>
+          <div>
+            <h3 data-i18n="guideStep1Title">Paste or Upload Code</h3>
+            <p data-i18n="guideStep1Desc">Paste your YAML or Terraform (HCL) code into the left editor. You can also drag-and-drop a file (.yaml, .yml, .tf, .json) or click Upload.</p>
+          </div>
+        </div>
+        <div class="guide-step">
+          <div class="guide-num">2</div>
+          <div>
+            <h3 data-i18n="guideStep2Title">Format & Validate</h3>
+            <p data-i18n="guideStep2Desc">Click the blue "Format & Validate" button. The tool will fix indentation, check syntax, and display the clean result in the right pane. Green glow = valid, Red glow = errors.</p>
+          </div>
+        </div>
+        <div class="guide-step">
+          <div class="guide-num">3</div>
+          <div>
+            <h3 data-i18n="guideStep3Title">Enable Explain Mode</h3>
+            <p data-i18n="guideStep3Desc">Click the "Explain" button in the navbar to turn on hover explanations. Then hover over any line — a tooltip will explain what that line does. Click again to turn it off.</p>
+          </div>
+        </div>
+        <div class="guide-step">
+          <div class="guide-num">4</div>
+          <div>
+            <h3 data-i18n="guideStep4Title">Convert, Diff & Export</h3>
+            <p data-i18n="guideStep4Desc">Use "YAML → JSON" to convert formats. Click "Diff" to see what changed side-by-side. Copy or download the result. Use the GitHub panel to commit directly to a repo.</p>
+          </div>
+        </div>
+        <div class="guide-step">
+          <div class="guide-num">5</div>
+          <div>
+            <h3 data-i18n="guideStep5Title">Templates & History</h3>
+            <p data-i18n="guideStep5Desc">Open "Templates" to inject ready-made code snippets (Docker Compose, K8s, AWS EC2, Yandex Cloud). Your last 5 operations are saved in "History" — click any entry to restore it.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast info"></div>
+
+  <!-- Scripts -->
+  <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.45.0/min/vs/loader.js"></script>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
